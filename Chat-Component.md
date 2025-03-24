@@ -276,3 +276,243 @@ The design provides a flexible, efficient approach to building a chat component 
 - Efficient token management
 - Context-aware messaging
 - Scalable architecture
+
+# Chat Component Integration Guide
+
+## Integration Patterns
+
+### 1. Context-Specific Chat Integration
+
+#### Learning Roadmap Context
+```typescript
+// app/(learning)/roadmap/[roadmapId]/page.tsx
+import ChatWindow from '@/components/chat/ChatWindow';
+
+export default function RoadmapDetailPage({ params }) {
+  const { roadmapId } = params;
+
+  return (
+    <div className="roadmap-detail-container">
+      <RoadmapContent roadmapId={roadmapId} />
+      <ChatWindow 
+        contextType="LEARNING_ROADMAP" 
+        contextId={roadmapId}
+        initialContext={{
+          roadmapTitle: "Web Development Mastery",
+          currentStep: "React Fundamentals"
+        }}
+      />
+    </div>
+  );
+}
+```
+
+#### Course Step Context
+```typescript
+// app/(learning)/course/[courseId]/[stepId]/page.tsx
+import ChatWindow from '@/components/chat/ChatWindow';
+
+export default function CourseStepPage({ params }) {
+  const { courseId, stepId } = params;
+
+  return (
+    <div className="course-step-container">
+      <StepContent courseId={courseId} stepId={stepId} />
+      <ChatWindow 
+        contextType="COURSE_STEP" 
+        contextId={stepId}
+        initialContext={{
+          courseTitle: "Advanced React",
+          stepTitle: "State Management Techniques"
+        }}
+      />
+    </div>
+  );
+}
+```
+
+### 2. Floating Chat Component
+```typescript
+// components/layout/FloatingChatButton.tsx
+'use client';
+
+import { useState } from 'react';
+import ChatWindow from '@/components/chat/ChatWindow';
+
+export default function FloatingChatButton() {
+  const [isChatOpen, setIsChatOpen] = useState(false);
+
+  return (
+    <div className="fixed bottom-4 right-4 z-50">
+      {isChatOpen ? (
+        <div className="w-96 h-[500px] shadow-lg rounded-lg">
+          <ChatWindow 
+            contextType="USER_SUPPORT" 
+            contextId="global-support"
+            onClose={() => setIsChatOpen(false)}
+          />
+        </div>
+      ) : (
+        <button 
+          onClick={() => setIsChatOpen(true)}
+          className="bg-blue-500 text-white p-4 rounded-full shadow-lg"
+        >
+          Support Chat
+        </button>
+      )}
+    </div>
+  );
+}
+```
+
+### 3. Modal-Based Chat Integration
+```typescript
+// components/ui/ChatModal.tsx
+'use client';
+
+import { Dialog } from '@/components/ui/dialog';
+import ChatWindow from '@/components/chat/ChatWindow';
+
+interface ChatModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  contextType: ContextType;
+  contextId: string;
+}
+
+export function ChatModal({ 
+  isOpen, 
+  onClose, 
+  contextType, 
+  contextId 
+}: ChatModalProps) {
+  return (
+    <Dialog open={isOpen} onOpenChange={onClose}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Get Help</DialogTitle>
+        </DialogHeader>
+        <ChatWindow 
+          contextType={contextType}
+          contextId={contextId}
+        />
+      </DialogContent>
+    </Dialog>
+  );
+}
+```
+
+### 4. Inline Context-Aware Assistant
+```typescript
+// components/learning/StepAssistant.tsx
+'use client';
+
+import { useState } from 'react';
+import ChatWindow from '@/components/chat/ChatWindow';
+
+interface StepAssistantProps {
+  stepId: string;
+  topic: string;
+}
+
+export default function StepAssistant({ 
+  stepId, 
+  topic 
+}: StepAssistantProps) {
+  const [isAssistantVisible, setIsAssistantVisible] = useState(false);
+
+  return (
+    <div className="step-assistant">
+      <button 
+        onClick={() => setIsAssistantVisible(!isAssistantVisible)}
+        className="bg-green-500 text-white p-2 rounded"
+      >
+        {isAssistantVisible ? 'Hide Assistant' : `Get Help with ${topic}`}
+      </button>
+      
+      {isAssistantVisible && (
+        <div className="mt-4">
+          <ChatWindow 
+            contextType="COURSE_STEP" 
+            contextId={stepId}
+            initialContext={{
+              topic,
+              assistantMode: 'learning-helper'
+            }}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+```
+
+## Advanced Integration Techniques
+
+### Context Enrichment
+```typescript
+// Enhance chat context with additional metadata
+const enrichedContext = {
+  contextType: 'COURSE_STEP',
+  contextId: stepId,
+  metadata: {
+    userSkillLevel: 'intermediate',
+    learningGoals: ['Understand React Hooks'],
+    previousInteractions: getPreviousInteractions(stepId),
+    recommendedResources: getRelevantResources(stepId)
+  }
+};
+```
+
+### Persistent Chat State Management
+```typescript
+// lib/hooks/useChatState.ts
+import { useState, useEffect } from 'react';
+import { getConversationHistory } from '@/lib/services/chatService';
+
+export function useChatState(contextType, contextId) {
+  const [messages, setMessages] = useState([]);
+  const [conversationId, setConversationId] = useState(null);
+
+  useEffect(() => {
+    // Load previous conversation
+    async function loadConversation() {
+      const history = await getConversationHistory(
+        contextType, 
+        contextId
+      );
+      setMessages(history.messages);
+      setConversationId(history.id);
+    }
+    
+    loadConversation();
+  }, [contextType, contextId]);
+
+  return { messages, conversationId, setMessages };
+}
+```
+
+## Best Practices
+1. Always provide a clear context type
+2. Use unique context IDs
+3. Implement proper error handling
+4. Add loading and error states
+5. Respect user privacy
+6. Optimize performance with lazy loading
+
+## Recommended Enhancements
+- Implement conversation summarization
+- Add context-aware resource recommendations
+- Create analytics for interaction patterns
+- Develop intelligent routing for complex queries
+```
+
+## Key Integration Strategies
+1. Flexible Context Management
+2. Modular Component Design
+3. Adaptive User Experience
+4. Performance-Oriented Approach
+
+Would you like me to dive deeper into any specific integration pattern or discuss how to implement more advanced features like context-aware recommendations or multi-modal interactions?
+
+The guide provides a comprehensive approach to integrating the chat component across various scenarios, showcasing its flexibility and adaptability to different application contexts.
