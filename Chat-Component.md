@@ -257,6 +257,433 @@ export default function ChatInput() {
 }
 ```
 
+```typescript
+// components/chat/ChatMessage.tsx
+'use client';
+
+import React from 'react';
+import { cn } from '@/lib/utils'; // Tailwind class merger utility
+import { 
+  User2Icon, 
+  BotIcon, 
+  CopyIcon, 
+  ThumbsUpIcon, 
+  ThumbsDownIcon 
+} from 'lucide-react';
+
+// Define message types for type safety
+export type MessageRole = 'USER' | 'AI' | 'SYSTEM';
+
+// Interface for message props
+interface ChatMessageProps {
+  role: MessageRole;
+  content: string;
+  timestamp?: Date;
+  onFeedback?: (type: 'LIKE' | 'DISLIKE') => void;
+}
+
+export default function ChatMessage({ 
+  role, 
+  content, 
+  timestamp = new Date(),
+  onFeedback 
+}: ChatMessageProps) {
+  // Copy message to clipboard
+  const handleCopyMessage = () => {
+    navigator.clipboard.writeText(content)
+      .then(() => {
+        // Optional: Show tooltip or toast
+        console.log('Message copied to clipboard');
+      })
+      .catch(err => {
+        console.error('Failed to copy message', err);
+      });
+  };
+
+  // Render icon based on message role
+  const renderIcon = () => {
+    switch (role) {
+      case 'USER':
+        return <User2Icon className="w-5 h-5 text-blue-500" />;
+      case 'AI':
+        return <BotIcon className="w-5 h-5 text-green-500" />;
+      case 'SYSTEM':
+        return <InfoIcon className="w-5 h-5 text-gray-500" />;
+    }
+  };
+
+  // Determine message container classes
+  const messageClasses = cn(
+    "flex gap-3 p-4 rounded-lg mb-4 max-w-full",
+    {
+      "bg-blue-50 self-end": role === 'USER',
+      "bg-green-50 self-start": role === 'AI',
+      "bg-gray-100 text-gray-700": role === 'SYSTEM'
+    }
+  );
+
+  return (
+    <div className={`flex items-start ${role === 'USER' ? 'justify-end' : 'justify-start'}`}>
+      <div className={messageClasses}>
+        {/* Message Icon */}
+        <div className="flex-shrink-0">
+          {renderIcon()}
+        </div>
+
+        {/* Message Content */}
+        <div className="flex-grow">
+          <div className="text-sm">
+            {content}
+          </div>
+
+          {/* Optional Timestamp */}
+          <div className="text-xs text-gray-500 mt-1">
+            {timestamp.toLocaleTimeString()}
+          </div>
+        </div>
+
+        {/* Message Actions */}
+        <div className="flex flex-col gap-2">
+          {/* Copy Message */}
+          <button 
+            onClick={handleCopyMessage}
+            className="hover:bg-gray-200 p-1 rounded"
+            title="Copy Message"
+          >
+            <CopyIcon className="w-4 h-4 text-gray-600" />
+          </button>
+
+          {/* Feedback Buttons (for AI messages) */}
+          {role === 'AI' && onFeedback && (
+            <div className="flex flex-col gap-1">
+              <button 
+                onClick={() => onFeedback('LIKE')}
+                className="hover:bg-green-100 p-1 rounded"
+                title="Helpful Response"
+              >
+                <ThumbsUpIcon className="w-4 h-4 text-green-600" />
+              </button>
+              <button 
+                onClick={() => onFeedback('DISLIKE')}
+                className="hover:bg-red-100 p-1 rounded"
+                title="Unhelpful Response"
+              >
+                <ThumbsDownIcon className="w-4 h-4 text-red-600" />
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Helper component for system or info messages
+function InfoIcon(props: React.SVGProps<SVGSVGElement>) {
+  return (
+    <svg 
+      xmlns="http://www.w3.org/2000/svg" 
+      viewBox="0 0 24 24" 
+      fill="none" 
+      stroke="currentColor"
+      {...props}
+    >
+      <circle cx="12" cy="12" r="10" />
+      <line x1="12" y1="16" x2="12" y2="12" />
+      <line x1="12" y1="8" x2="12.01" y2="8" />
+    </svg>
+  );
+}
+```
+
+## Key Features
+1. Role-based Styling
+   - Distinct styles for USER, AI, and SYSTEM messages
+   - Dynamic icon rendering
+   - Responsive layout
+
+2. Message Actions
+   - Copy to clipboard functionality
+   - Feedback mechanism for AI responses
+   - Timestamp display
+
+3. Accessibility and UX
+   - Hover states
+   - Tooltips for actions
+   - Flexible design
+
+## Usage Example
+```typescript
+// In your ChatWindow or parent component
+<ChatMessage 
+  role="USER" 
+  content="What is React?" 
+  timestamp={new Date()}
+  onFeedback={(type) => {
+    // Handle feedback (optional)
+    console.log(`Feedback: ${type}`);
+  }}
+/>
+```
+
+## Recommended Enhancements
+- Add markdown support for code blocks
+- Implement more advanced feedback tracking
+- Create animations for message entrance
+- Add loading states for AI messages
+
+Would you like me to elaborate on any specific aspect of the ChatMessage component or discuss potential additional features?
+
+The implementation provides a flexible, feature-rich component for rendering chat messages with a focus on user experience and extensibility.
+
+# Conversation Summarization Logic
+
+## Comprehensive Summarization Utility
+```typescript
+// lib/utils/conversationSummarizer.ts
+import { OpenAI } from 'openai';
+import { prisma } from '@/lib/prisma/client';
+import { TokenManager } from './tokenManager';
+
+export interface ConversationSummary {
+  id: string;
+  summary: string;
+  keyPoints: string[];
+  totalTokens: number;
+  summarizedAt: Date;
+}
+
+export class ConversationSummarizer {
+  private static openai = new OpenAI();
+
+  /**
+   * Generate a comprehensive summary of the conversation
+   * @param conversation The full conversation to summarize
+   * @returns Summarized conversation details
+   */
+  static async summarizeConversation(conversation: Conversation): Promise<ConversationSummary> {
+    // Retrieve recent messages (last 10 or last 2000 tokens)
+    const messages = await this.getRelevantMessages(conversation.id);
+    
+    // Prepare messages for summarization
+    const messagesToSummarize = messages.map(m => `${m.role}: ${m.content}`).join('\n');
+
+    // Generate summary using AI
+    const summaryResponse = await this.generateAISummary(messagesToSummarize);
+
+    // Extract key points
+    const keyPoints = await this.extractKeyPoints(summaryResponse);
+
+    // Create summary record
+    const summarySaved = await prisma.conversationSummary.create({
+      data: {
+        conversationId: conversation.id,
+        summary: summaryResponse,
+        keyPoints: keyPoints,
+        totalTokens: TokenManager.countTokens(summaryResponse)
+      }
+    });
+
+    // Archive or truncate original messages
+    await this.archiveOriginalMessages(conversation.id, messages);
+
+    return {
+      id: summarySaved.id,
+      summary: summaryResponse,
+      keyPoints,
+      totalTokens: summarySaved.totalTokens,
+      summarizedAt: new Date()
+    };
+  }
+
+  /**
+   * Retrieve most relevant messages for summarization
+   * @param conversationId Conversation to retrieve messages from
+   * @returns Array of recent messages
+   */
+  private static async getRelevantMessages(conversationId: string) {
+    // Retrieve last 10 messages or messages within token limit
+    const messages = await prisma.message.findMany({
+      where: { conversationId },
+      orderBy: { createdAt: 'desc' },
+      take: 10
+    });
+
+    // Filter to stay within token limit
+    let totalTokens = 0;
+    return messages.filter(message => {
+      const messageTokens = TokenManager.countTokens(message.content);
+      if (totalTokens + messageTokens <= 2000) {
+        totalTokens += messageTokens;
+        return true;
+      }
+      return false;
+    }).reverse(); // Restore chronological order
+  }
+
+  /**
+   * Generate AI-powered summary
+   * @param conversationText Text to summarize
+   * @returns Generated summary
+   */
+  private static async generateAISummary(conversationText: string): Promise<string> {
+    const response = await this.openai.chat.completions.create({
+      model: 'gpt-3.5-turbo',
+      messages: [
+        {
+          role: 'system',
+          content: `You are an expert summarizer. Provide a concise, objective summary of the conversation. 
+          Focus on:
+          - Main topics discussed
+          - Key insights or decisions
+          - Unresolved questions
+          - Context of the conversation
+          
+          Maintain a neutral, professional tone.`
+        },
+        {
+          role: 'user',
+          content: `Please summarize the following conversation:\n\n${conversationText}`
+        }
+      ],
+      max_tokens: 300,
+      temperature: 0.3
+    });
+
+    return response.choices[0].message.content || 'No summary generated.';
+  }
+
+  /**
+   * Extract key points from the summary
+   * @param summary Generated summary
+   * @returns Array of key points
+   */
+  private static async extractKeyPoints(summary: string): Promise<string[]> {
+    const response = await this.openai.chat.completions.create({
+      model: 'gpt-3.5-turbo',
+      messages: [
+        {
+          role: 'system',
+          content: 'Extract 3-5 distinct, concise key points from the given summary.'
+        },
+        {
+          role: 'user',
+          content: summary
+        }
+      ],
+      max_tokens: 100,
+      temperature: 0.2
+    });
+
+    const keyPointsText = response.choices[0].message.content || '';
+    return keyPointsText
+      .split('\n')
+      .map(point => point.replace(/^\d+\.\s*/, '').trim())
+      .filter(point => point.length > 0);
+  }
+
+  /**
+   * Archive or truncate original messages after summarization
+   * @param conversationId Conversation to process
+   * @param messages Messages to archive
+   */
+  private static async archiveOriginalMessages(
+    conversationId: string, 
+    messages: Message[]
+  ) {
+    // Option 1: Soft delete messages
+    await prisma.message.updateMany({
+      where: { 
+        id: { in: messages.map(m => m.id) } 
+      },
+      data: { 
+        isArchived: true 
+      }
+    });
+
+    // Option 2: Delete original messages (uncomment if preferred)
+    // await prisma.message.deleteMany({
+    //   where: { 
+    //     id: { in: messages.map(m => m.id) } 
+    //   }
+    // });
+  }
+
+  /**
+   * Retrieve previous summaries for a conversation
+   * @param conversationId Conversation to retrieve summaries for
+   * @returns Array of previous summaries
+   */
+  static async getPreviousSummaries(conversationId: string) {
+    return prisma.conversationSummary.findMany({
+      where: { conversationId },
+      orderBy: { createdAt: 'desc' },
+      take: 3
+    });
+  }
+}
+
+// Update Prisma Schema
+// Add to your existing schema
+model ConversationSummary {
+  id             String   @id @default(cuid())
+  conversationId String
+  summary        String
+  keyPoints      String[]
+  totalTokens    Int
+  createdAt      DateTime @default(now())
+}
+```
+
+## Integration in Token Manager
+```typescript
+// lib/utils/tokenManager.ts
+export class TokenManager {
+  // Existing methods...
+
+  static maybeSummarizeConversation(conversation: Conversation): Promise<ConversationSummary | null> {
+    // Determine if summarization is needed
+    const shouldSummarize = 
+      conversation.totalTokens > this.MAX_CONVERSATION_TOKENS * 0.9;
+
+    if (shouldSummarize) {
+      return ConversationSummarizer.summarizeConversation(conversation);
+    }
+
+    return Promise.resolve(null);
+  }
+}
+```
+
+## Key Features of Summarization
+1. Intelligent Message Selection
+   - Retrieves most recent and relevant messages
+   - Respects token limits
+   - Maintains conversation context
+
+2. AI-Powered Summarization
+   - Generates concise, objective summaries
+   - Extracts key points
+   - Maintains professional tone
+
+3. Flexible Archiving
+   - Option to soft delete or archive messages
+   - Preserves conversation history
+   - Manages token usage
+
+4. Additional Metadata
+   - Stores summaries with key points
+   - Tracks total tokens
+   - Timestamps summaries
+
+## Recommended Enhancements
+- Implement caching for summaries
+- Add more sophisticated context preservation
+- Create fallback summarization for edge cases
+- Develop multi-lingual support
+
+Would you like me to elaborate on any specific aspect of the summarization strategy? I can provide more details on the AI prompting, archiving mechanism, or integration approaches.
+
 ## Key Differences from API Approach
 1. Uses Next.js Server Actions instead of API routes
 2. Simplified authentication integration
@@ -276,6 +703,8 @@ The design provides a flexible, efficient approach to building a chat component 
 - Efficient token management
 - Context-aware messaging
 - Scalable architecture
+
+
 
 # Chat Component Integration Guide
 
